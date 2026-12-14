@@ -29,6 +29,10 @@ button:disabled{opacity:.4}
 .act{position:absolute;left:10px;right:10px;bottom:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 #arBtn{background:var(--acc);border-color:var(--acc);font-size:17px;padding:0 22px;min-height:52px}
 #doorBtn.hidden{display:none}
+#arHelp{position:absolute;left:12px;right:12px;top:50%;transform:translateY(-50%);max-width:420px;margin:auto;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;display:none;flex-direction:column;gap:10px;z-index:5}
+#arHelp.on{display:flex}
+#arHelp p{margin:0;color:var(--mute);font-size:15px}
+#arHelp a{color:var(--ink);background:var(--acc);border-radius:12px;padding:12px 14px;text-decoration:none;font-weight:700;display:block;text-align:center}
 .hint{position:absolute;left:12px;right:12px;top:8px;font-size:13px;color:var(--mute);text-align:center;pointer-events:none}
 #status{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:rgba(20,24,31,.78);text-align:center;padding:20px}
 #status.on{display:flex}
@@ -58,7 +62,7 @@ a{color:#8fc0ff}
 <main>
   <model-viewer id="mv" src="models/gazelle.glb" alt="3D-модель"
     camera-controls touch-action="pan-y" shadow-intensity="1" exposure="1.05"
-    ar ar-modes="webxr scene-viewer quick-look" ar-scale="auto" ar-placement="floor"
+    ar ar-modes="scene-viewer webxr quick-look" ar-scale="auto" ar-placement="floor"
     camera-orbit="35deg 70deg auto" animation-crossfade-duration="0" interaction-prompt="auto">
     <div class="hint" id="hint">Пальцем — вращать, щипком — масштаб, двумя пальцами — двигать</div>
     <div class="ctrl">
@@ -72,8 +76,10 @@ a{color:#8fc0ff}
     </div>
     <div class="act">
       <button id="doorBtn" class="hidden">Открыть</button>
-      <button slot="ar-button" id="arBtn">Поставить на стол</button>
+      <div slot="ar-button" style="display:none"></div>
+      <button id="arBtn">Открыть камеру — на стол</button>
     </div>
+    <div id="arHelp"><b id="ahTitle">AR недоступен</b><p id="ahText"></p><p id="ahLink"></p><button id="ahClose">Понятно</button></div>
     <div id="status"><b id="stTitle">Создаю 3D-модель…</b><div class="bar"><i id="stBar"></i></div><span id="stText" style="color:var(--mute);font-size:14px"></span></div>
   </model-viewer>
 </main>
@@ -108,6 +114,8 @@ const applyScale = () => { const s = (size * fit).toFixed(3); mv.scale = `${s} $
 const applyYaw = () => { mv.orientation = `0deg 0deg ${yaw}deg`; };
 
 function load(src, name, {autoFit = false, ios = null} = {}) {
+  // Scene Viewer (Android) берёт файл по ссылке, поэтому для локального файла (blob:) используем WebXR
+  mv.arModes = src.startsWith('blob:') ? 'webxr quick-look' : 'scene-viewer webxr quick-look';
   size = 1; fit = 1; yaw = 0; open = false;
   applyScale(); applyYaw();
   mv.autoFit = autoFit;
@@ -263,6 +271,31 @@ $('make').onclick = async () => {
     if (/ключ|key|401/i.test(e.message)) $('keyBox').open = true;
   } finally { busy = false; $('make').disabled = !imgData; }
 };
+
+// --- AR: запуск камеры и понятные подсказки, если не получилось ---
+const ua = navigator.userAgent;
+const isAndroid = /Android/i.test(ua), isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const inApp = /Telegram|Instagram|FBAN|FBAV|FB_IAB|WhatsApp|VKClient|Line\/|MicroMessenger|; wv\)|YaApp|YaBrowser\/.*Mobile.*YaSearch/i.test(ua) || (isIOS && !/Safari/i.test(ua));
+function arHelp(title, text, link) {
+  $('ahTitle').textContent = title; $('ahText').textContent = text; $('ahLink').innerHTML = '';
+  if (link) { const a = document.createElement('a'); a.href = link[0]; a.textContent = link[1]; $('ahLink').append(a); }
+  $('arHelp').classList.add('on');
+}
+$('ahClose').onclick = () => $('arHelp').classList.remove('on');
+const chromeIntent = () => 'intent://' + location.host + location.pathname + '#Intent;scheme=https;package=com.android.chrome;end';
+function explainNoAR() {
+  if (inApp && isAndroid) return arHelp('Откройте в Chrome', 'Встроенный браузер этого приложения не даёт доступ к AR. Откройте сайт в Google Chrome.', [chromeIntent(), 'Открыть в Chrome']);
+  if (inApp && isIOS) return arHelp('Откройте в Safari', 'Встроенный браузер этого приложения не даёт доступ к AR. Нажмите «…» или «Поделиться» и выберите «Открыть в Safari».');
+  if (isAndroid) return arHelp('Нужен сервис Google AR', 'Установите или обновите «Сервисы Google Play для AR» и откройте сайт в Chrome. Если телефон не поддерживает AR, Google Play не даст их установить.', ['https://play.google.com/store/apps/details?id=com.google.ar.core', 'Сервисы Google Play для AR']);
+  if (isIOS) return arHelp('Откройте в Safari', 'На iPhone AR работает в Safari (iOS 12 и новее).');
+  arHelp('Откройте на телефоне', 'Камера и стол работают только на телефоне или планшете. Откройте этот адрес на телефоне: ' + location.href);
+}
+$('arBtn').onclick = () => {
+  if (mv.canActivateAR && !inApp) mv.activateAR(); else explainNoAR();
+};
+mv.addEventListener('ar-status', (e) => {
+  if (e.detail.status === 'failed') explainNoAR();
+});
 
 // подсказка исчезает после первого касания
 mv.addEventListener('camera-change', (e) => { if (e.detail.source === 'user-interaction') $('hint').style.display = 'none'; }, {once: false});
