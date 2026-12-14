@@ -46,7 +46,15 @@ nav{background:var(--panel);border-top:1px solid var(--line);padding:12px 12px c
 #sheet.on{display:flex}
 #sheet p{margin:0;color:var(--mute);font-size:14px}
 .pick{display:flex;gap:10px;align-items:center}
-.pick img{width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:none}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap}
+.thumbs:empty{display:none}
+.thumbs div{position:relative}
+.thumbs img{width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block}
+.thumbs button{position:absolute;top:-8px;right:-8px;min-width:28px;min-height:28px;padding:0;border-radius:14px;font-size:14px}
+.thumbs small{position:absolute;left:4px;bottom:2px;font-size:11px;color:#fff;text-shadow:0 1px 2px #000}
+.q{display:flex;gap:8px}
+.q button{flex:1}
+#what{font:inherit;font-size:16px;width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 input[type=file]{display:none}
 input[type=password]{font:inherit;font-size:16px;width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 details summary{color:var(--mute);font-size:14px;cursor:pointer;min-height:32px}
@@ -87,14 +95,20 @@ a{color:#8fc0ff}
   <div class="chips" id="chips">
     <button data-src="models/gazelle.glb" data-ios="models/gazelle.usdz" data-name="Газель" class="sel">Газель</button>
     <button data-src="models/house.glb" data-ios="models/house.usdz" data-name="Дом">Дом</button>
-    <button id="fromImg">Из рисунка</button>
+    <button id="fromImg">Из фото</button>
     <button id="fromFile">Свой 3D-файл</button>
   </div>
   <input type="file" id="glbIn" accept=".glb,.gltf,.usdz,model/gltf-binary">
-  <input type="file" id="imgIn" accept="image/*">
+  <input type="file" id="imgIn" accept="image/*" multiple>
   <div id="sheet">
-    <p>Загрузите рисунок дома, машины или героя. Лучше один предмет на светлом фоне, сбоку и чуть сверху. Генерация занимает 1–3 минуты.</p>
-    <div class="pick"><img id="prev" alt="Рисунок"><button id="choose">Выбрать картинку</button><button id="make" class="go" disabled>Сделать 3D</button></div>
+    <p>Сфотографируйте или загрузите рисунок любого предмета. Для лучшего качества добавьте 2–4 фото с разных сторон, первое спереди. Один предмет целиком в кадре, ровный фон, без бликов. Генерация занимает 2–5 минут.</p>
+    <div class="thumbs" id="thumbs"></div>
+    <div class="pick"><button id="choose">Добавить фото (до 4)</button></div>
+    <div class="q" role="radiogroup" aria-label="Качество">
+      <button id="qHigh" aria-pressed="true">Высокое качество</button><button id="qStd" aria-pressed="false">Быстро</button>
+    </div>
+    <input type="text" id="what" placeholder="Что это? Например: белый фургон, кирпичный дом" maxlength="200">
+    <button id="make" class="go" disabled>Сделать 3D-модель</button>
     <details id="keyBox"><summary>Ключ Meshy API</summary>
       <p style="margin:6px 0">Нужен, если ключ не задан на сервере. Хранится только в этом браузере.</p>
       <input type="password" id="key" placeholder="msy_..." autocomplete="off">
@@ -201,15 +215,30 @@ $('fromImg').onclick = (e) => { select(e.currentTarget); $('sheet').classList.to
 $('choose').onclick = () => $('imgIn').click();
 
 // --- картинка → 3D через Meshy (запросы идут через наш сервер /api) ---
-let imgData = null;
+let imgs = []; // до 4 фото (data URI), первое — вид спереди
+let quality = 'high';
 try { $('key').value = localStorage.getItem('meshyKey') || ''; } catch {}
 $('key').onchange = () => { try { localStorage.setItem('meshyKey', $('key').value.trim()); } catch {} };
-
+$('qHigh').onclick = () => setQ('high'); $('qStd').onclick = () => setQ('std');
+function setQ(q) { quality = q; $('qHigh').setAttribute('aria-pressed', q === 'high'); $('qStd').setAttribute('aria-pressed', q === 'std'); }
+function drawThumbs() {
+  $('thumbs').innerHTML = '';
+  imgs.forEach((src, i) => {
+    const d = document.createElement('div');
+    const im = document.createElement('img'); im.src = src; im.alt = 'Фото ' + (i + 1);
+    const x = document.createElement('button'); x.textContent = '×'; x.setAttribute('aria-label', 'Убрать фото');
+    x.onclick = () => { imgs.splice(i, 1); drawThumbs(); };
+    const n = document.createElement('small'); n.textContent = i === 0 ? 'спереди' : String(i + 1);
+    d.append(im, x, n); $('thumbs').append(d);
+  });
+  $('make').disabled = !imgs.length || busy;
+  $('choose').disabled = imgs.length >= 4;
+}
 $('imgIn').onchange = async () => {
-  const f = $('imgIn').files[0]; if (!f) return;
-  imgData = await shrink(f, 1024);
-  $('prev').src = imgData; $('prev').style.display = 'block';
-  $('make').disabled = false; showErr('');
+  const files = [...$('imgIn').files].slice(0, 4 - imgs.length);
+  $('imgIn').value = '';
+  try { for (const f of files) imgs.push(await shrink(f, 1280)); } catch (e) { showErr(e.message); }
+  showErr(''); drawThumbs();
 };
 
 function shrink(file, max) {
@@ -222,7 +251,7 @@ function shrink(file, max) {
       const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
       g.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(img.src);
-      ok(c.toDataURL('image/jpeg', 0.9));
+      ok(c.toDataURL('image/jpeg', 0.88));
     };
     img.onerror = () => bad(new Error('Не удалось прочитать картинку'));
     img.src = URL.createObjectURL(file);
@@ -242,11 +271,11 @@ function status(on, title = '', p = 0, text = '') {
 function showErr(t) { $('err').textContent = t; }
 
 $('make').onclick = async () => {
-  if (busy || !imgData) return;
+  if (busy || !imgs.length) return;
   busy = true; $('make').disabled = true; showErr(''); $('dl').textContent = '';
   try {
     status(true, 'Отправляю рисунок…', 2);
-    let r = await fetch('api/meshy', {method: 'POST', headers: headers(), body: JSON.stringify({image: imgData})});
+    let r = await fetch('api/meshy', {method: 'POST', headers: headers(), body: JSON.stringify({images: imgs, quality, prompt: $('what').value.trim()})});
     let j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'Ошибка сервера ' + r.status);
     const id = j.id;
@@ -257,11 +286,11 @@ $('make').onclick = async () => {
       if (!r.ok) throw new Error(j.error || 'Ошибка сервера ' + r.status);
       if (j.status === 'SUCCEEDED') break;
       if (j.status === 'FAILED' || j.status === 'CANCELED') throw new Error(j.error || 'Генерация не удалась');
-      status(true, 'Создаю 3D-модель…', Math.max(4, j.progress || 0), (j.progress || 0) + '%  ·  обычно 1–3 минуты');
+      status(true, 'Создаю 3D-модель…', Math.max(4, j.progress || 0), (j.progress || 0) + '%  ·  обычно 2–5 минут');
     }
     status(false);
     // glb грузим через наш сервер (у Meshy нет CORS), ссылку для Android AR даём прямую
-    load('api/model?url=' + encodeURIComponent(j.glb), 'Модель из рисунка', {autoFit: true, ios: j.usdz || null});
+    load('api/model?url=' + encodeURIComponent(j.glb), 'Модель из фото', {autoFit: true, ios: j.usdz || null});
     $('sheet').classList.remove('on');
     $('dl').innerHTML = '';
     const a = document.createElement('a'); a.href = j.glb; a.textContent = 'Скачать .glb'; a.target = '_blank';
@@ -269,7 +298,7 @@ $('make').onclick = async () => {
   } catch (e) {
     status(false); showErr(e.message); $('sheet').classList.add('on');
     if (/ключ|key|401/i.test(e.message)) $('keyBox').open = true;
-  } finally { busy = false; $('make').disabled = !imgData; }
+  } finally { busy = false; drawThumbs(); }
 };
 
 // --- AR: запуск камеры и понятные подсказки, если не получилось ---

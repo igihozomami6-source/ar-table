@@ -5,7 +5,8 @@ import { allowedModelUrl } from '../lib/meshy.js';
 export default async function handler(req, res) {
   const url = allowedModelUrl(req.query.url);
   if (!url) return res.status(400).json({ error: 'Недопустимая ссылка' });
-  const r = await fetch(url);
+  let r;
+  try { r = await fetch(url); } catch { return res.status(502).json({ error: 'Не удалось скачать модель' }); }
   if (!r.ok) return res.status(r.status).json({ error: 'Файл недоступен (ссылки Meshy со временем истекают)' });
   res.setHeader('Content-Type', 'model/gltf-binary');
   res.setHeader('Cache-Control', 'public, max-age=86400');
