@@ -1,7 +1,28 @@
 {
   "outputDirectory": "public",
-  "functions": { "api/*.js": { "maxDuration": 60 } },
+  "functions": {
+    "api/*.js": {
+      "maxDuration": 60
+    }
+  },
   "headers": [
-    { "source": "/models/(.*).usdz", "headers": [{ "key": "Content-Type", "value": "model/vnd.usdz+zip" }] }
+    {
+      "source": "/models/(.*).usdz",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "model/vnd.usdz+zip"
+        }
+      ]
+    },
+    {
+      "source": "/tmp-x7q2/(.*)",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
+      ]
+    }
   ]
 }
