@@ -1,0 +1,6 @@
+{
+  "name": "ar-table-tools",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@gltf-transform/core": "4.5.1" }
+}

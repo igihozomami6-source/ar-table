@@ -1,0 +1,7 @@
+{
+  "name": "ar-table",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node server.mjs", "models": "node tools/build-models.mjs" },
+  "engines": { "node": ">=18" }
+}
