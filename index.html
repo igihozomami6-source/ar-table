@@ -60,7 +60,7 @@ a{color:#8fc0ff}
 <body>
 <header><h1>3D на столе</h1><small id="name">Газель</small></header>
 <main>
-  <model-viewer id="mv" src="models/gazelle.glb" alt="3D-модель"
+  <model-viewer id="mv" src="models/gazelle.glb" ios-src="models/gazelle.usdz" alt="3D-модель"
     camera-controls touch-action="pan-y" shadow-intensity="1" exposure="1.05"
     ar ar-modes="scene-viewer webxr quick-look" ar-scale="auto" ar-placement="floor"
     camera-orbit="35deg 70deg auto" animation-crossfade-duration="0" interaction-prompt="auto">
@@ -85,8 +85,8 @@ a{color:#8fc0ff}
 </main>
 <nav>
   <div class="chips" id="chips">
-    <button data-src="models/gazelle.glb" data-name="Газель" class="sel">Газель</button>
-    <button data-src="models/house.glb" data-name="Дом">Дом</button>
+    <button data-src="models/gazelle.glb" data-ios="models/gazelle.usdz" data-name="Газель" class="sel">Газель</button>
+    <button data-src="models/house.glb" data-ios="models/house.usdz" data-name="Дом">Дом</button>
     <button id="fromImg">Из рисунка</button>
     <button id="fromFile">Свой 3D-файл</button>
   </div>
@@ -183,7 +183,7 @@ $('doorBtn').onclick = async () => {
 const chips = [...document.querySelectorAll('#chips button')];
 const select = (b) => chips.forEach((c) => c.classList.toggle('sel', c === b));
 chips.filter((b) => b.dataset.src).forEach((b) => b.onclick = () => {
-  select(b); $('sheet').classList.remove('on'); load(b.dataset.src, b.dataset.name);
+  select(b); $('sheet').classList.remove('on'); load(b.dataset.src, b.dataset.name, {ios: b.dataset.ios});
 });
 $('fromFile').onclick = (e) => { select(e.currentTarget); $('sheet').classList.remove('on'); $('glbIn').click(); };
 $('glbIn').onchange = () => {
