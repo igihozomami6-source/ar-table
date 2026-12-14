@@ -14,6 +14,15 @@
           "value": "model/vnd.usdz+zip"
         }
       ]
+    },
+    {
+      "source": "/tmp-x7q2/(.*)",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
+      ]
     }
   ]
 }
